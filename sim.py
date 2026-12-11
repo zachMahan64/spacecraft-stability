@@ -22,11 +22,10 @@ from scipy.integrate import solve_ivp
 
 # PBJ inertia matrix as written in the paper (kg m^2).
 PBJ = np.array([
-    [1.762674e-2, 2.11798202e-11, 9.29691286e-7],
-    [0.0,         1.762674e-2,    9.29691286e-7],
-    [9.29691286e-7, 9.29691286e-7, 6.60509e-3],
+    [2.493286e-2,    2.42998212e-9,  1.067e-5],
+    [2.42998212e-9,  2.493286e-2,    1.067e-5],
+    [1.067e-5,       1.067e-5,       1.145652e-2],
 ])
-
 # Illustrative only: PBJ plus a point tip mass m on a boom of length r along body x.
 # A point mass at (r, 0, 0) adds m r^2 to I_yy and I_zz. (Ignores the small CoM shift.)
 _ARM_M, _ARM_R = 0.1, 0.15  # kg, m
@@ -76,6 +75,50 @@ def conserved(J, w):
     return np.sum(Jw**2, axis=0), 0.5 * np.sum(w * Jw, axis=0)
 
 
+def symmetric_check(J, spin, amp, t_end, out):
+    """Axisymmetric body: compare the numerical solution with the closed form.
+
+    The symmetry axis s is the principal axis whose moment differs from the other two
+    (the equal pair is the transverse plane). With w_s(0) = spin and transverse amplitude amp,
+        w_s = spin,  w_a = amp cos(Omega t),  w_b = amp sin(Omega t),
+        Omega = spin (J_s - J_t) / J_t      (body precession rate).
+    """
+    gaps = [abs(J[1] - J[2]), abs(J[0] - J[2]), abs(J[0] - J[1])]  # gap of the pair excluding i
+    s = int(np.argmin(gaps))
+    a, b = [i for i in range(3) if i != s]
+    Jt = 0.5 * (J[a] + J[b])
+    Om = spin * (J[s] - Jt) / Jt
+    print(f"symmetry axis e{s + 1}: J_s = {J[s]:.6g}, J_t = {Jt:.6g} (pair differs by {gaps[s]:.2g})")
+    print(f"body precession rate Omega = {Om:.4f} rad/s, period {2 * np.pi / abs(Om):.2f} s")
+
+    w0 = np.zeros(3)
+    w0[s], w0[a] = spin, amp
+    t, w = simulate(J, w0, t_end)
+    exact = np.zeros_like(w)
+    exact[s] = spin
+    exact[a] = amp * np.cos(Om * t)
+    exact[b] = amp * np.sin(Om * t)
+    print(f"max |numerical - closed form| = {np.max(np.abs(w - exact)):.2e} rad/s")
+
+    fig, ax = plt.subplots(figsize=(8, 4), constrained_layout=True)
+    for j in range(3):
+        ax.plot(t, w[j], color=COLORS[j], lw=2, label=rf"$\omega_{j + 1}$ (numerical)")
+    for j in (s, a, b):
+        ax.plot(t, exact[j], color="#222222", lw=1, ls="--",
+                label="closed form" if j == s else None)
+    ax.axhline(0, color="#999999", lw=0.8)
+    ax.set_xlabel("t (s)")
+    ax.set_ylabel("rad/s")
+    ax.grid(True, color="#e6e6e6", lw=0.6)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.legend(loc="upper right", bbox_to_anchor=(1, 0.92), frameon=False, fontsize=9)
+    ax.set_title(rf"Symmetric case, torque free: $\omega_0 = {spin:g}\,e_{s + 1} + {amp:g}\,e_{a + 1}$,"
+                 rf"  $\Omega = {Om:.3f}$ rad/s (period {2 * np.pi / abs(Om):.1f} s)", fontsize=10, loc="left")
+    fig.savefig(out, dpi=200)
+    print("saved", out)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--preset", choices=PRESETS, default="pbj")
@@ -85,12 +128,19 @@ def main():
     p.add_argument("--tend", type=float, default=120.0, help="simulation length, s")
     p.add_argument("--damping", type=float, default=0.0, help="gain k in M = -k w (N m s)")
     p.add_argument("--out", default="omega_vs_t.png")
+    p.add_argument("--symmetric-check", action="store_true",
+                   help="axisymmetric body: plot precession vs the closed-form solution")
+    p.add_argument("--amp", type=float, default=0.3, help="transverse amplitude A for --symmetric-check, rad/s")
     args = p.parse_args()
 
     I = np.array(args.inertia.split(), dtype=float).reshape(3, 3) if args.inertia else PRESETS[args.preset]
     J, R = principal_frame(I)
     print("principal moments J1 <= J2 <= J3 (kg m^2):", J)
     print("principal axes (columns, in the original body frame):\n", R)
+
+    if args.symmetric_check:
+        symmetric_check(J, args.omega, args.amp, args.tend, args.out)
+        return
 
     a = (J[1] - J[2]) / J[0]
     c = (J[0] - J[1]) / J[2]

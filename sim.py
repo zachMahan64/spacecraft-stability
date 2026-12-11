@@ -26,10 +26,12 @@ PBJ = np.array([
     [2.42998212e-9,  2.493286e-2,    1.067e-5],
     [1.067e-5,       1.067e-5,       1.145652e-2],
 ])
-# Illustrative only: PBJ plus a point tip mass m on a boom of length r along body x.
-# A point mass at (r, 0, 0) adds m r^2 to I_yy and I_zz. (Ignores the small CoM shift.)
-_ARM_M, _ARM_R = 0.1, 0.15  # kg, m
-PBJ_ARM = PBJ + np.diag([0.0, _ARM_M * _ARM_R**2, _ARM_M * _ARM_R**2])
+# PBJ with the sensor arm deployed, as written in the paper (kg m^2).
+PBJ_ARM = np.array([
+    [1.591742e-2,     1.21834041e-7,  -2.532e-5],
+    [1.21834041e-7,   2.276837e-2,     8.22946822e-7],
+    [-2.532e-5,       8.22946822e-7,   1.30176e-2],
+])
 
 PRESETS = {"pbj": PBJ, "pbj-arm": PBJ_ARM}
 

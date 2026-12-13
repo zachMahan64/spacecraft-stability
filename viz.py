@@ -32,7 +32,10 @@ from scipy.integrate import solve_ivp
 import sim
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODELS = {"noarm": ("models/NOARM.stl", "pbj"), "witharm": ("models/WITHARM.stl", "pbj-arm")}
+MODELS = {
+    "noarm": ("models/NOARM.stl", "pbj"),
+    "witharm": ("models/WITHARM.stl", "pbj-arm"),
+}
 # Body axes of each preset, as STL axis indices: sim.PBJ_ARM relabels the STL axes (x, y, z) -> (z, x, y).
 AXES = {"noarm": [0, 1, 2], "witharm": [2, 0, 1]}
 # Labels w1, w2, w3 used in the plots, as sorted principal-axis indices. The paper's symmetric case has
@@ -51,7 +54,11 @@ def load_stl(path):
             dt = np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
             return np.frombuffer(f.read(), dtype=dt)["v"].astype(float)
     with open(path) as f:
-        v = [list(map(float, ln.split()[1:])) for ln in f if ln.strip().startswith("vertex")]
+        v = [
+            list(map(float, ln.split()[1:]))
+            for ln in f
+            if ln.strip().startswith("vertex")
+        ]
     return np.array(v).reshape(-1, 3, 3)
 
 
@@ -59,9 +66,9 @@ def load_stl(path):
 # (STL frame, meters): body footprint |x|,|y| <= 0.05, z in [0, 0.2]; panels at z ~ [-0.003, 0];
 # arm rod along +x from the body face to x = 0.09, sensor (hand) beyond that.
 PART_COLORS = {
-    "rails": "#d4d4d4",   # aluminum frame
+    "rails": "#d4d4d4",  # aluminum frame
     "recess": "#9a9a9a",  # pocket walls around the cells
-    "cells": "#10104a",   # navy solar cells
+    "cells": "#10104a",  # navy solar cells
     "endplate": "#4a6e35",  # green end plate (+z end)
     "endplate_low": "#6e6e6e",  # -z end plate (not visible in the Onshape render; color assumed)
     "panels": "#151515",  # black deployed panels
@@ -80,7 +87,9 @@ def part_colors(V):
     side = (np.abs(n[:, 0]) > 0.99) | (np.abs(n[:, 1]) > 0.99)
     coord = np.where(np.abs(n[:, 0]) > 0.99, c[:, 0], c[:, 1])
     part[side & np.isclose(np.abs(coord), 0.0415, atol=1e-4)] = "recess"
-    part[(np.abs(n[:, 2]) > 0.99) & inside & (c[:, 2] > 0.001) & (c[:, 2] < 0.199)] = "recess"
+    part[(np.abs(n[:, 2]) > 0.99) & inside & (c[:, 2] > 0.001) & (c[:, 2] < 0.199)] = (
+        "recess"
+    )
     part[side & np.isclose(np.abs(coord), 0.048, atol=1e-4)] = "cells"
     part[inside & (c[:, 2] > 0.2001)] = "endplate"
     part[inside & (c[:, 2] < -0.0001)] = "endplate_low"
@@ -122,13 +131,22 @@ def simulate_attitude(I, w0, R0, t_end, K, n):
         return np.concatenate([dw, (R @ hat(w)).ravel()])
 
     t_eval = np.linspace(0, t_end, n)
-    sol = solve_ivp(f, (0, t_end), np.concatenate([w0, R0.ravel()]), method="DOP853",
-                    t_eval=t_eval, rtol=1e-10, atol=1e-12)
+    sol = solve_ivp(
+        f,
+        (0, t_end),
+        np.concatenate([w0, R0.ravel()]),
+        method="DOP853",
+        t_eval=t_eval,
+        rtol=1e-10,
+        atol=1e-12,
+    )
     if not sol.success:
         raise RuntimeError(sol.message)
     w = sol.y[:3].T
     R = sol.y[3:].T.reshape(-1, 3, 3)
-    U, _, Vt = np.linalg.svd(R)  # re-orthonormalize (drift is tiny, this is just hygiene)
+    U, _, Vt = np.linalg.svd(
+        R
+    )  # re-orthonormalize (drift is tiny, this is just hygiene)
     return sol.t, w, U @ Vt
 
 
@@ -139,24 +157,35 @@ def save_snapshots(args, t, wp, model_artists, setup3d, axis_name, curves=None):
     (on a plot 3x as tall)."""
     idx = [int(np.argmin(np.abs(t - ts))) for ts in args.snapshots]
     k = len(idx)
-    strip, plot_h, below, gap = 2.46, 1.32 * (3 if curves else 1), 0.44, 0.09   # inches
+    strip, plot_h, below, gap = 2.46, 1.32 * (3 if curves else 1), 0.44, 0.09  # inches
     H = strip + gap + plot_h + below
     fig = plt.figure(figsize=(2.2 * k, H))
     for m, n in enumerate(idx):
-        ax = fig.add_axes((m / k, 1 - (strip + 0.09) / H, 1 / k, strip / H), projection="3d")
+        ax = fig.add_axes(
+            (m / k, 1 - (strip + 0.09) / H, 1 / k, strip / H), projection="3d"
+        )
         assert isinstance(ax, Axes3D)
         setup3d(ax)
         model_artists(ax, n)
-        ax.text2D(0.5, 0.02, f"t = {t[n]:.0f} s", transform=ax.transAxes, ha="center", fontsize=10)
+        ax.text2D(
+            0.5,
+            0.02,
+            f"t = {t[n]:.0f} s",
+            transform=ax.transAxes,
+            ha="center",
+            fontsize=10,
+        )
     ax2 = fig.add_axes((0.07, below / H, 0.9, plot_h / H))
-    if curves:                                     # damped: |w| for several gains, bounds dashed
+    if curves:  # damped: |w| for several gains, bounds dashed
         for c, (label, norm, bound) in zip(sim.COLORS, curves):
             ax2.plot(t, norm, color=c, lw=1.8, label=label)
             ax2.plot(t, bound, color=c, lw=1.0, ls="--")
         ax2.plot([], [], color=INK, lw=1.0, ls="--", label="Gronwall bound")
     else:
         for j in range(3):
-            ax2.plot(t, wp[:, j], color=sim.COLORS[j], lw=1.8, label=rf"$\omega_{j + 1}$")
+            ax2.plot(
+                t, wp[:, j], color=sim.COLORS[j], lw=1.8, label=rf"$\omega_{j + 1}$"
+            )
     for n in idx:
         ax2.axvline(t[n], color=INK, lw=0.8, ls=":")
     ax2.axhline(0, color=LGRAY, lw=0.8)
@@ -169,58 +198,96 @@ def save_snapshots(args, t, wp, model_artists, setup3d, axis_name, curves=None):
     ax2.legend(loc="best", ncol=4 if curves else 3, frameon=False, fontsize=9)
     base = args.out or os.path.join(HERE, f"snapshots_{args.model}_axis{args.axis}")
     root, ext = os.path.splitext(base)
-    paths = [base] if ext else [root + ".png", root + ".pdf"]   # an extension in --out picks one format
+    paths = (
+        [base] if ext else [root + ".png", root + ".pdf"]
+    )  # an extension in --out picks one format
     for path in paths:
         fig.savefig(path, dpi=200)
-    print(f"saved {' and '.join(paths)} (spin near {axis_name} axis; gray arrow L, black arrow w)")
+    print(
+        f"saved {' and '.join(paths)} (spin near {axis_name} axis; gray arrow L, black arrow w)"
+    )
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("--model", choices=MODELS, default="witharm")
-    p.add_argument("--axis", type=int, choices=(1, 2, 3), default=2,
-                   help="principal axis to spin near (sorted J1<=J2<=J3)")
+    p.add_argument(
+        "--axis",
+        type=int,
+        choices=(1, 2, 3),
+        default=2,
+        help="principal axis to spin near (sorted J1<=J2<=J3)",
+    )
     p.add_argument("--omega", type=float, default=1.0, help="spin rate, rad/s")
-    p.add_argument("--eps", type=float, default=0.01, help="perturbation on the other principal axes, rad/s")
+    p.add_argument(
+        "--eps",
+        type=float,
+        default=0.01,
+        help="perturbation on the other principal axes, rad/s",
+    )
     p.add_argument("--tend", type=float, default=60.0, help="simulated seconds")
-    p.add_argument("--gains", type=float, nargs=3, metavar=("K1", "K2", "K3"),
-                   help="diagonal damping gain K in the principal frame (paper labels), M = -K w")
-    p.add_argument("--gain-scales", type=float, nargs="+", default=[1.0, 0.5, 0.25],
-                   help="with --gains and --snapshots: plot |w(t)| for these multiples of K")
-    p.add_argument("--com", type=float, nargs=3, help="center of mass in the STL frame, m "
-                   "(default: uniform-density volume centroid of the mesh)")
+    p.add_argument(
+        "--gains",
+        type=float,
+        nargs=3,
+        metavar=("K1", "K2", "K3"),
+        help="diagonal damping gain K in the principal frame (paper labels), M = -K w",
+    )
+    p.add_argument(
+        "--gain-scales",
+        type=float,
+        nargs="+",
+        default=[1.0, 0.5, 0.25],
+        help="with --gains and --snapshots: plot |w(t)| for these multiples of K",
+    )
+    p.add_argument(
+        "--com",
+        type=float,
+        nargs=3,
+        help="center of mass in the STL frame, m "
+        "(default: uniform-density volume centroid of the mesh)",
+    )
     p.add_argument("--frames", type=int, default=300)
     p.add_argument("--fps", type=int, default=20)
     p.add_argument("--dpi", type=int, default=80)
     p.add_argument("--out", help="GIF path (default: anim_<model>_axis<k>.gif)")
-    p.add_argument("--title", help="GIF title (default: model, spin axis, initial w and torque)")
-    p.add_argument("--snapshots", type=float, nargs="+", metavar="T",
-                   help="instead of a GIF, save a still filmstrip (PNG + PDF) of the model at these times, s")
+    p.add_argument(
+        "--title", help="GIF title (default: model, spin axis, initial w and torque)"
+    )
+    p.add_argument(
+        "--snapshots",
+        type=float,
+        nargs="+",
+        metavar="T",
+        help="instead of a GIF, save a still filmstrip (PNG + PDF) of the model at these times, s",
+    )
     args = p.parse_args()
 
     stl, preset = MODELS[args.model]
     V = load_stl(os.path.join(HERE, stl))
     com = np.array(args.com) if args.com else volume_centroid(V)
     colors = part_colors(V)
-    V = (V - com)[..., AXES[args.model]]           # into the preset's body axes
+    V = (V - com)[..., AXES[args.model]]  # into the preset's body axes
     I = 0.5 * (sim.PRESETS[preset] + sim.PRESETS[preset].T)
-    J, P = np.linalg.eigh(I)                       # columns of P: principal axes in the STL frame
+    J, P = np.linalg.eigh(I)  # columns of P: principal axes in the STL frame
     print(f"{args.model}: J = {J}, center of mass used = {com.round(5)} m")
 
     i = args.axis - 1
     wp0 = np.full(3, args.eps)
     wp0[i] = args.omega
-    w0 = P @ wp0                                   # body (STL) frame
-    R0 = rotation_to_z(I @ w0)                     # inertial frame with L along +z
-    if args.gains:                                 # paper labels -> sorted principal -> STL frame
+    w0 = P @ wp0  # body (STL) frame
+    R0 = rotation_to_z(I @ w0)  # inertial frame with L along +z
+    if args.gains:  # paper labels -> sorted principal -> STL frame
         Ks = np.empty(3)
         Ks[PLOT_ORDER[args.model]] = args.gains
         K = P @ np.diag(Ks) @ P.T
     else:
-        K = np.zeros((3, 3))                       # torque free
+        K = np.zeros((3, 3))  # torque free
     t, w, R = simulate_attitude(I, w0, R0, args.tend, K, args.frames)
-    wp = (w @ P)[:, PLOT_ORDER[args.model]]        # principal-frame components, paper labels
-    Lin = np.einsum("nij,jk,nk->ni", R, I, w)      # L in inertial frame (constant if k = 0)
+    wp = (w @ P)[:, PLOT_ORDER[args.model]]  # principal-frame components, paper labels
+    Lin = np.einsum("nij,jk,nk->ni", R, I, w)  # L in inertial frame (constant if k = 0)
 
     # geometry for drawing
     nrm = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0])
@@ -240,7 +307,7 @@ def main():
     ax2.axhline(0, color=LGRAY, lw=0.8)
     cursor = ax2.axvline(0, color=INK, lw=1)
     ax2.set_xlabel("t (s)")
-    ax2.set_ylabel("rad/s (principal frame)")
+    ax2.set_ylabel("rad/s")
     ax2.grid(True, color="#e6e6e6", lw=0.6)
     for s in ("top", "right"):
         ax2.spines[s].set_visible(False)
@@ -250,20 +317,41 @@ def main():
     else:
         torque = "torque free"
     names = {0: "minor", 1: "intermediate", 2: "major"}
-    k = PLOT_ORDER[args.model].index(i) + 1         # paper label of the spin axis
-    fig.suptitle(args.title or (f"{args.model.upper()}: spin near {names[i]} axis $e_{k}$, "
-                 rf"$\omega_0 = {args.omega:g}\,e_{k}$ + {args.eps:g}, {torque}"), fontsize=11)
+    k = PLOT_ORDER[args.model].index(i) + 1  # paper label of the spin axis
+    fig.suptitle(
+        args.title
+        or (
+            f"{args.model.upper()}: spin near {names[i]} axis $e_{k}$, "
+            rf"$\omega_0 = {args.omega:g}\,e_{k}$ + {args.eps:g}, {torque}"
+        ),
+        fontsize=11,
+    )
 
     def model_artists(ax, n):
         """Draw the model, L and w at frame n into a 3D axis; return the artists."""
         Rn = R[n]
         shade = 0.45 + 0.55 * np.clip(nrm @ Rn.T @ light, 0, 1)
-        poly = Poly3DCollection(V @ Rn.T, facecolors=np.clip(shade[:, None] * colors + 0.04, 0, 1),
-                                edgecolors="none")
+        poly = Poly3DCollection(
+            V @ Rn.T,
+            facecolors=np.clip(shade[:, None] * colors + 0.04, 0, 1),
+            edgecolors="none",
+        )
         ax.add_collection3d(poly)
-        return [poly,
-                ax.quiver(0, 0, 0, *(Lin[n] * Lscale), color=LGRAY, lw=2.5, arrow_length_ratio=0.12),
-                ax.quiver(0, 0, 0, *(Rn @ w[n] * wscale), color=INK, lw=2, arrow_length_ratio=0.12)]
+        return [
+            poly,
+            ax.quiver(
+                0,
+                0,
+                0,
+                *(Lin[n] * Lscale),
+                color=LGRAY,
+                lw=2.5,
+                arrow_length_ratio=0.12,
+            ),
+            ax.quiver(
+                0, 0, 0, *(Rn @ w[n] * wscale), color=INK, lw=2, arrow_length_ratio=0.12
+            ),
+        ]
 
     def setup3d(ax):
         lim = span * 1.2
@@ -277,7 +365,9 @@ def main():
     if args.snapshots:
         plt.close(fig)
         curves = None
-        if args.gains:   # |w(t)| for multiples of K (model shown uses 1 K); bound sqrt(2E0/Jmin) e^(-Kmin t/Jmax)
+        if (
+            args.gains
+        ):  # |w(t)| for multiples of K (model shown uses 1 K); bound sqrt(2E0/Jmin) e^(-Kmin t/Jmax)
             E0 = 0.5 * wp0 @ (J * wp0)
             curves = []
             for sc in args.gain_scales:
@@ -287,7 +377,9 @@ def main():
                 _, ws = sim.simulate(J, wp0, args.tend, k=Ks, n=len(t))
                 norm = np.linalg.norm(ws, axis=0)
                 bound = np.sqrt(2 * E0 / J.min()) * np.exp(-Kp.min() / J.max() * t)
-                print(f"{sc:g}K: Gronwall bound holds: {bool(np.all(norm <= bound * (1 + 1e-9)))}")
+                print(
+                    f"{sc:g}K: Gronwall bound holds: {bool(np.all(norm <= bound * (1 + 1e-9)))}"
+                )
                 curves.append((r"$K$" if sc == 1 else rf"${sc:g}K$", norm, bound))
         save_snapshots(args, t, wp, model_artists, setup3d, names[i], curves)
         return
@@ -298,9 +390,17 @@ def main():
         for a in state["arts"]:
             a.remove()
         state["arts"] = model_artists(ax3, n) + [
-            ax3.text2D(0.02, 0.95, f"t = {t[n]:5.1f} s", transform=ax3.transAxes, fontsize=10),
-            ax3.text2D(0.02, 0.89, "gray: L (fixed)   black: ω", transform=ax3.transAxes,
-                       fontsize=9, color=INK),
+            ax3.text2D(
+                0.02, 0.95, f"t = {t[n]:5.1f} s", transform=ax3.transAxes, fontsize=10
+            ),
+            ax3.text2D(
+                0.02,
+                0.89,
+                "gray: L (fixed)   black: ω",
+                transform=ax3.transAxes,
+                fontsize=9,
+                color=INK,
+            ),
         ]
         cursor.set_xdata([t[n], t[n]])
 
@@ -312,7 +412,9 @@ def main():
         for n in range(len(t)):
             draw(n)
             writer.grab_frame()
-    print(f"saved {out} ({len(t)} frames, {args.tend / len(t) * args.fps:.2f}x real time at {args.fps} fps)")
+    print(
+        f"saved {out} ({len(t)} frames, {args.tend / len(t) * args.fps:.2f}x real time at {args.fps} fps)"
+    )
 
 
 if __name__ == "__main__":

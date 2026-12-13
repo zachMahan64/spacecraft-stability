@@ -15,7 +15,7 @@ $P viz.py --model witharm --axis 2 --snapshots 0 15 22 26 30 40 --out figures/sn
 $P phase.py --preset pbj-arm --out figures/ellipsoids.png
 
 # Symmetric case, PBJ without the arm
-$P sim.py --preset pbj --symmetric-combined --tend 60 --out figures/symmetric_combined.png
+$P sim.py --preset pbj --symmetric-phase --out figures/symmetric_phase.png
 $P viz.py --model noarm --axis 1 --eps 0.3 --tend 30 --snapshots 0 3 6 9 12 \
     --out figures/snapshots_noarm_precession.pdf
 

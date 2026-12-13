@@ -12,7 +12,7 @@ Usage examples
     python sim.py --preset pbj-arm         # PBJ with an illustrative deployed arm
     python sim.py --inertia "1 0 0  0 2 0  0 0 3" --omega 1 --tend 60
     python sim.py --preset pbj-arm --damping 1e-3
-    python sim.py --symmetric-combined --tend 60    # axisymmetric PBJ: closed form vs numerical
+    python sim.py --symmetric-phase                 # axisymmetric PBJ: (w1, w2) phase portrait
 """
 
 import argparse
@@ -80,57 +80,9 @@ def conserved(J, w):
     return np.sum(Jw**2, axis=0), 0.5 * np.sum(w * Jw, axis=0)
 
 
-def symmetric_check(J, spin, amp, t_end, out=None, ax=None):
-    """Axisymmetric body: compare the numerical solution with the closed form.
-
-    The symmetry axis s is the principal axis whose moment differs from the other two
-    (the equal pair is the transverse plane). With w_s(0) = spin and transverse amplitude amp,
-        w_s = spin,  w_a = amp cos(Omega t),  w_b = amp sin(Omega t),
-        Omega = spin (J_s - J_t) / J_t      (body precession rate).
-    The plot labels the axes as in the paper: the pair (a, b) as w1, w2 and the symmetry axis as w3
-    (a cyclic relabeling, so the frame stays right-handed).
-    """
-    gaps = [abs(J[1] - J[2]), abs(J[0] - J[2]), abs(J[0] - J[1])]  # gap of the pair excluding i
-    s = int(np.argmin(gaps))
-    a, b = (s + 1) % 3, (s + 2) % 3  # cyclic after s, so w_a' = -Omega w_b, w_b' = Omega w_a
-    Jt = 0.5 * (J[a] + J[b])
-    Om = spin * (J[s] - Jt) / Jt
-    print(f"symmetry axis e{s + 1}: J_s = {J[s]:.6g}, J_t = {Jt:.6g} (pair differs by {gaps[s]:.2g})")
-    print(f"body precession rate Omega = {Om:.4f} rad/s, period {2 * np.pi / abs(Om):.2f} s")
-
-    w0 = np.zeros(3)
-    w0[s], w0[a] = spin, amp
-    t, w = simulate(J, w0, t_end)
-    exact = np.zeros_like(w)
-    exact[s] = spin
-    exact[a] = amp * np.cos(Om * t)
-    exact[b] = amp * np.sin(Om * t)
-    print(f"max |numerical - closed form| = {np.max(np.abs(w - exact)):.2e} rad/s")
-
-    fig = None
-    if ax is None:
-        fig, ax = plt.subplots(figsize=(8, 4), constrained_layout=True)
-    for n, j in enumerate((a, b, s)):  # paper labels: w1, w2 transverse, w3 symmetry axis
-        ax.plot(t, w[j], color=COLORS[n], lw=2, label=rf"$\omega_{n + 1}$")
-    for j in (a, b, s):
-        ax.plot(t, exact[j], color="#222222", lw=1, ls="--",
-                label="closed form" if j == s else None)
-    ax.axhline(0, color="#999999", lw=0.8)
-    ax.set_xlabel("t (s)")
-    ax.set_ylabel("rad/s")
-    ax.grid(True, color="#e6e6e6", lw=0.6)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    ax.legend(loc="upper right", bbox_to_anchor=(1, 0.92), frameon=False, fontsize=9)
-    if fig is not None and out:
-        fig.savefig(out, dpi=200)
-        print("saved", out)
-
-
 def sym_circles(ax1, J, C=1.0, amps=(0.2, 0.4, 0.6, 0.8), highlight=None):
     """Axisymmetric body: (w1, w2) phase portrait at w3 = C (paper labels). Circles of radius A at the
-    precession rate Omega; `highlight` draws the circle of that radius in black (e.g. the one plotted
-    against time next to it)."""
+    precession rate Omega; `highlight` draws the circle of that radius in black."""
     gaps = [abs(J[1] - J[2]), abs(J[0] - J[2]), abs(J[0] - J[1])]
     s = int(np.argmin(gaps))
     a, b = (s + 1) % 3, (s + 2) % 3
@@ -138,7 +90,6 @@ def sym_circles(ax1, J, C=1.0, amps=(0.2, 0.4, 0.6, 0.8), highlight=None):
     Om = C * (J[s] - Jt) / Jt
     blue, ink, gray = COLORS[0], "#222222", "#b0b0b0"
     lim = 1.15 * abs(C)
-    # left: (w1, w2) at w3 = C
     g = np.linspace(-lim, lim, 41)
     X, Y = np.meshgrid(g, g)
     ax1.streamplot(X, Y, -Om * Y, Om * X, color=gray, linewidth=0.7, density=1.0, arrowsize=0.8)
@@ -167,13 +118,29 @@ def sym_circles(ax1, J, C=1.0, amps=(0.2, 0.4, 0.6, 0.8), highlight=None):
         ax1.spines[side].set_visible(False)
 
 
-def symmetric_combined(J, spin, amp, t_end, out):
-    """Axisymmetric body: closed-form check (w vs t, left) next to the (w1, w2) phase portrait (right);
-    the circle traced by the left-hand solution is drawn in black on the right."""
-    fig = plt.figure(figsize=(13, 4.6), constrained_layout=True)
-    gs = fig.add_gridspec(1, 2, width_ratios=[1.75, 1])
-    symmetric_check(J, spin, amp, t_end, ax=fig.add_subplot(gs[0]))
-    sym_circles(fig.add_subplot(gs[1]), J, C=spin, amps=(0.6, 0.9), highlight=amp)
+def symmetric_phase(J, out, C=1.0, amps=(0.2, 0.4, 0.6, 0.8)):
+    """Axisymmetric body: the (w1, w2) phase portrait at w3 = C, checked against the closed form
+        w3 = C,  w1 = A cos(Omega t),  w2 = A sin(Omega t),  Omega = C (J3 - J1) / J1
+    (paper labels: the symmetry axis is w3, a cyclic relabeling of the sorted axes)."""
+    gaps = [abs(J[1] - J[2]), abs(J[0] - J[2]), abs(J[0] - J[1])]
+    s = int(np.argmin(gaps))
+    a, b = (s + 1) % 3, (s + 2) % 3
+    Jt = 0.5 * (J[a] + J[b])
+    Om = C * (J[s] - Jt) / Jt
+    print(f"symmetry axis: J3 = {J[s]:.6g}, J1 = J2 = {Jt:.6g}; Omega = {Om:.4f} rad/s, "
+          f"period {2 * np.pi / abs(Om):.2f} s")
+    err = 0.0
+    for A in np.array(amps) * abs(C):
+        w0 = np.zeros(3)
+        w0[s], w0[a] = C, A
+        t, w = simulate(J, w0, 60.0)
+        exact = np.zeros_like(w)
+        exact[s], exact[a], exact[b] = C, A * np.cos(Om * t), A * np.sin(Om * t)
+        err = max(err, np.max(np.abs(w - exact)))
+    print(f"max |numerical - closed form| over 60 s = {err:.2e} rad/s")
+
+    fig, ax = plt.subplots(figsize=(5.5, 5.2), constrained_layout=True)
+    sym_circles(ax, J, C=C, amps=amps)
     fig.savefig(out, dpi=200)
     print("saved", out)
 
@@ -187,9 +154,8 @@ def main():
     p.add_argument("--tend", type=float, default=120.0, help="simulation length, s")
     p.add_argument("--damping", type=float, default=0.0, help="gain k in M = -k w (N m s)")
     p.add_argument("--out", default="omega_vs_t.png")
-    p.add_argument("--symmetric-combined", action="store_true",
-                   help="axisymmetric body: closed-form check next to the (w1, w2) phase portrait")
-    p.add_argument("--amp", type=float, default=0.3, help="transverse amplitude A for --symmetric-combined, rad/s")
+    p.add_argument("--symmetric-phase", action="store_true",
+                   help="axisymmetric body: (w1, w2) phase portrait at w3 = --omega")
     args = p.parse_args()
 
     I = np.array(args.inertia.split(), dtype=float).reshape(3, 3) if args.inertia else PRESETS[args.preset]
@@ -197,8 +163,8 @@ def main():
     print("principal moments J1 <= J2 <= J3 (kg m^2):", J)
     print("principal axes (columns, in the original body frame):\n", R)
 
-    if args.symmetric_combined:
-        symmetric_combined(J, args.omega, args.amp, args.tend, args.out)
+    if args.symmetric_phase:
+        symmetric_phase(J, args.out, C=args.omega)
         return
 
 

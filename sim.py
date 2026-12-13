@@ -26,11 +26,13 @@ PBJ = np.array([
     [2.42998212e-9,  2.493286e-2,    1.067e-5],
     [1.067e-5,       1.067e-5,       1.145652e-2],
 ])
-# PBJ with the sensor arm deployed, as written in the paper (kg m^2).
+# PBJ with the sensor arm deployed, as written in the paper (kg m^2). The Onshape (STL) axes are
+# relabeled (x, y, z) -> (z, x, y) (a cyclic, right-handed relabeling) so that the principal moments
+# come out in order, J1 < J2 < J3, along the body x, y, z axes. See AXES in viz.py.
 PBJ_ARM = np.array([
-    [1.591742e-2,     1.21834041e-7,  -2.532e-5],
-    [1.21834041e-7,   2.276837e-2,     8.22946822e-7],
-    [-2.532e-5,       8.22946822e-7,   1.30176e-2],
+    [1.508445e-2,     -2.347e-4,       7.62702521e-6],
+    [-2.347e-4,        1.805196e-2,    1.13053378e-6],
+    [7.62702521e-6,    1.13053378e-6,  2.46775e-2],
 ])
 
 PRESETS = {"pbj": PBJ, "pbj-arm": PBJ_ARM}

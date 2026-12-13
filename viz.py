@@ -33,6 +33,8 @@ import sim
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = {"noarm": ("models/NOARM.stl", "pbj"), "witharm": ("models/WITHARM.stl", "pbj-arm")}
+# Body axes of each preset, as STL axis indices: sim.PBJ_ARM relabels the STL axes (x, y, z) -> (z, x, y).
+AXES = {"noarm": [0, 1, 2], "witharm": [2, 0, 1]}
 INK, LGRAY = "#222222", "#9c9c9c"
 
 
@@ -179,7 +181,7 @@ def main():
     V = load_stl(os.path.join(HERE, stl))
     com = np.array(args.com) if args.com else volume_centroid(V)
     colors = part_colors(V)
-    V = V - com
+    V = (V - com)[..., AXES[args.model]]           # into the preset's body axes
     I = 0.5 * (sim.PRESETS[preset] + sim.PRESETS[preset].T)
     J, P = np.linalg.eigh(I)                       # columns of P: principal axes in the STL frame
     print(f"{args.model}: J = {J}, center of mass used = {com.round(5)} m")

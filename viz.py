@@ -6,13 +6,13 @@ cursor at the current frame.
 
 The dynamics use the Onshape inertia matrices in sim.py; the mesh is only drawn. We integrate
 Euler's equations together with the attitude R(t) (body -> inertial):
-    I w' = M - w x I w,     R' = R [w]x,     M = -k w (k = 0 by default).
+    I w' = M - w x I w,     R' = R [w]x,     M = -K w (K = 0 by default).
 The inertial frame is chosen so that L points straight up at t = 0.
 
 Usage
     python viz.py                                   # WITHARM, spin near the intermediate axis
     python viz.py --model noarm --axis 1 --eps 0.3  # symmetric body, precession
-    python viz.py --frames-dir frames/flip          # also write PNG frames for LaTeX \\animategraphics
+    python viz.py --gains 0.05 0.01 0.03 --omega 5 --eps 0.3 --tend 10   # damped, M = -K w
 """
 
 import argparse
@@ -35,6 +35,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = {"noarm": ("models/NOARM.stl", "pbj"), "witharm": ("models/WITHARM.stl", "pbj-arm")}
 # Body axes of each preset, as STL axis indices: sim.PBJ_ARM relabels the STL axes (x, y, z) -> (z, x, y).
 AXES = {"noarm": [0, 1, 2], "witharm": [2, 0, 1]}
+# Labels w1, w2, w3 used in the plots, as sorted principal-axis indices. The paper's symmetric case has
+# J1 = J2 with symmetry axis e3, so for NOARM the sorted symmetry axis (index 0) is shown as w3
+# (a cyclic relabeling, so the frame stays right-handed). --axis still counts the sorted axes.
+PLOT_ORDER = {"noarm": [1, 2, 0], "witharm": [0, 1, 2]}
 INK, LGRAY = "#222222", "#9c9c9c"
 
 
@@ -108,12 +112,13 @@ def rotation_to_z(v):
     return np.eye(3) + K + K @ K / (1 + c)
 
 
-def simulate_attitude(I, w0, R0, t_end, k, n):
+def simulate_attitude(I, w0, R0, t_end, K, n):
+    """K: 3x3 damping gain in the body (STL) frame, M = -K w."""
     Iinv = np.linalg.inv(I)
 
     def f(t, y):
         w, R = y[:3], y[3:].reshape(3, 3)
-        dw = Iinv @ (-k * w - np.cross(w, I @ w))
+        dw = Iinv @ (-K @ w - np.cross(w, I @ w))
         return np.concatenate([dw, (R @ hat(w)).ravel()])
 
     t_eval = np.linspace(0, t_end, n)
@@ -127,34 +132,47 @@ def simulate_attitude(I, w0, R0, t_end, k, n):
     return sol.t, w, U @ Vt
 
 
-def save_snapshots(args, t, wp, model_artists, setup3d, axis_name):
-    """Filmstrip: the model at each requested time (top) above w(t) with those times marked."""
+def save_snapshots(args, t, wp, model_artists, setup3d, axis_name, curves=None):
+    """Filmstrip: the model at each requested time (top) above w(t) with those times marked.
+
+    curves: optional list of (label, |w(t)|, Gronwall bound), plotted instead of the components
+    (on a plot 3x as tall)."""
     idx = [int(np.argmin(np.abs(t - ts))) for ts in args.snapshots]
     k = len(idx)
-    fig = plt.figure(figsize=(2.2 * k, 4.4))
+    strip, plot_h, below, gap = 2.46, 1.32 * (3 if curves else 1), 0.44, 0.09   # inches
+    H = strip + gap + plot_h + below
+    fig = plt.figure(figsize=(2.2 * k, H))
     for m, n in enumerate(idx):
-        ax = fig.add_axes((m / k, 0.42, 1 / k, 0.56), projection="3d")
+        ax = fig.add_axes((m / k, 1 - (strip + 0.09) / H, 1 / k, strip / H), projection="3d")
         assert isinstance(ax, Axes3D)
         setup3d(ax)
         model_artists(ax, n)
         ax.text2D(0.5, 0.02, f"t = {t[n]:.0f} s", transform=ax.transAxes, ha="center", fontsize=10)
-    ax2 = fig.add_axes((0.07, 0.1, 0.9, 0.3))
-    for j in range(3):
-        ax2.plot(t, wp[:, j], color=sim.COLORS[j], lw=1.8, label=rf"$\omega_{j + 1}$")
+    ax2 = fig.add_axes((0.07, below / H, 0.9, plot_h / H))
+    if curves:                                     # damped: |w| for several gains, bounds dashed
+        for c, (label, norm, bound) in zip(sim.COLORS, curves):
+            ax2.plot(t, norm, color=c, lw=1.8, label=label)
+            ax2.plot(t, bound, color=c, lw=1.0, ls="--")
+        ax2.plot([], [], color=INK, lw=1.0, ls="--", label="Gronwall bound")
+    else:
+        for j in range(3):
+            ax2.plot(t, wp[:, j], color=sim.COLORS[j], lw=1.8, label=rf"$\omega_{j + 1}$")
     for n in idx:
         ax2.axvline(t[n], color=INK, lw=0.8, ls=":")
     ax2.axhline(0, color=LGRAY, lw=0.8)
     ax2.set_xlabel("t (s)")
-    ax2.set_ylabel("rad/s")
+    ax2.set_ylabel(r"$\|\omega\|$ (rad/s)" if curves else "rad/s")
     ax2.grid(True, color="#e6e6e6", lw=0.6)
     for s in ("top", "right"):
         ax2.spines[s].set_visible(False)
-    ax2.legend(loc="lower left", ncol=3, frameon=False, fontsize=9)
+    ax2.set_xlim(t[0], t[-1])
+    ax2.legend(loc="best", ncol=4 if curves else 3, frameon=False, fontsize=9)
     base = args.out or os.path.join(HERE, f"snapshots_{args.model}_axis{args.axis}")
-    base = os.path.splitext(base)[0]
-    fig.savefig(base + ".png", dpi=200)
-    fig.savefig(base + ".pdf")
-    print(f"saved {base}.png and {base}.pdf (spin near {axis_name} axis; gray arrow L, black arrow w)")
+    root, ext = os.path.splitext(base)
+    paths = [base] if ext else [root + ".png", root + ".pdf"]   # an extension in --out picks one format
+    for path in paths:
+        fig.savefig(path, dpi=200)
+    print(f"saved {' and '.join(paths)} (spin near {axis_name} axis; gray arrow L, black arrow w)")
 
 
 def main():
@@ -165,14 +183,16 @@ def main():
     p.add_argument("--omega", type=float, default=1.0, help="spin rate, rad/s")
     p.add_argument("--eps", type=float, default=0.01, help="perturbation on the other principal axes, rad/s")
     p.add_argument("--tend", type=float, default=60.0, help="simulated seconds")
-    p.add_argument("--damping", type=float, default=0.0, help="gain k in M = -k w")
+    p.add_argument("--gains", type=float, nargs=3, metavar=("K1", "K2", "K3"),
+                   help="diagonal damping gain K in the principal frame (paper labels), M = -K w")
+    p.add_argument("--gain-scales", type=float, nargs="+", default=[1.0, 0.5, 0.25],
+                   help="with --gains and --snapshots: plot |w(t)| for these multiples of K")
     p.add_argument("--com", type=float, nargs=3, help="center of mass in the STL frame, m "
                    "(default: uniform-density volume centroid of the mesh)")
     p.add_argument("--frames", type=int, default=300)
     p.add_argument("--fps", type=int, default=20)
     p.add_argument("--dpi", type=int, default=80)
     p.add_argument("--out", help="GIF path (default: anim_<model>_axis<k>.gif)")
-    p.add_argument("--frames-dir", help="also save each frame as PNG here (for LaTeX animate)")
     p.add_argument("--snapshots", type=float, nargs="+", metavar="T",
                    help="instead of a GIF, save a still filmstrip (PNG + PDF) of the model at these times, s")
     args = p.parse_args()
@@ -191,8 +211,14 @@ def main():
     wp0[i] = args.omega
     w0 = P @ wp0                                   # body (STL) frame
     R0 = rotation_to_z(I @ w0)                     # inertial frame with L along +z
-    t, w, R = simulate_attitude(I, w0, R0, args.tend, args.damping, args.frames)
-    wp = w @ P                                     # principal-frame components for the plot
+    if args.gains:                                 # paper labels -> sorted principal -> STL frame
+        Ks = np.empty(3)
+        Ks[PLOT_ORDER[args.model]] = args.gains
+        K = P @ np.diag(Ks) @ P.T
+    else:
+        K = np.zeros((3, 3))                       # torque free
+    t, w, R = simulate_attitude(I, w0, R0, args.tend, K, args.frames)
+    wp = (w @ P)[:, PLOT_ORDER[args.model]]        # principal-frame components, paper labels
     Lin = np.einsum("nij,jk,nk->ni", R, I, w)      # L in inertial frame (constant if k = 0)
 
     # geometry for drawing
@@ -218,10 +244,14 @@ def main():
     for s in ("top", "right"):
         ax2.spines[s].set_visible(False)
     ax2.legend(loc="upper right", ncol=3, frameon=False, fontsize=9)
-    torque = "torque free" if args.damping == 0 else f"damping k = {args.damping:g}"
+    if args.gains:
+        torque = "damping K = diag(" + ", ".join(f"{g:g}" for g in args.gains) + ")"
+    else:
+        torque = "torque free"
     names = {0: "minor", 1: "intermediate", 2: "major"}
-    fig.suptitle(f"{args.model.upper()}: spin near {names[i]} axis $e_{i + 1}$, "
-                 rf"$\omega_0 = {args.omega:g}\,e_{i + 1}$ + {args.eps:g}, {torque}", fontsize=11)
+    k = PLOT_ORDER[args.model].index(i) + 1         # paper label of the spin axis
+    fig.suptitle(f"{args.model.upper()}: spin near {names[i]} axis $e_{k}$, "
+                 rf"$\omega_0 = {args.omega:g}\,e_{k}$ + {args.eps:g}, {torque}", fontsize=11)
 
     def model_artists(ax, n):
         """Draw the model, L and w at frame n into a 3D axis; return the artists."""
@@ -245,7 +275,20 @@ def main():
 
     if args.snapshots:
         plt.close(fig)
-        save_snapshots(args, t, wp, model_artists, setup3d, names[i])
+        curves = None
+        if args.gains:   # |w(t)| for multiples of K (model shown uses 1 K); bound sqrt(2E0/Jmin) e^(-Kmin t/Jmax)
+            E0 = 0.5 * wp0 @ (J * wp0)
+            curves = []
+            for sc in args.gain_scales:
+                Kp = sc * np.asarray(args.gains)
+                Ks = np.empty(3)
+                Ks[PLOT_ORDER[args.model]] = Kp
+                _, ws = sim.simulate(J, wp0, args.tend, k=Ks, n=len(t))
+                norm = np.linalg.norm(ws, axis=0)
+                bound = np.sqrt(2 * E0 / J.min()) * np.exp(-Kp.min() / J.max() * t)
+                print(f"{sc:g}K: Gronwall bound holds: {bool(np.all(norm <= bound * (1 + 1e-9)))}")
+                curves.append((r"$K$" if sc == 1 else rf"${sc:g}K$", norm, bound))
+        save_snapshots(args, t, wp, model_artists, setup3d, names[i], curves)
         return
 
     state = {"arts": []}
@@ -263,15 +306,11 @@ def main():
     setup3d(ax3)
 
     out = args.out or os.path.join(HERE, f"anim_{args.model}_axis{args.axis}.gif")
-    if args.frames_dir:
-        os.makedirs(args.frames_dir, exist_ok=True)
     writer = PillowWriter(fps=args.fps)
     with writer.saving(fig, out, dpi=args.dpi):
         for n in range(len(t)):
             draw(n)
             writer.grab_frame()
-            if args.frames_dir:
-                fig.savefig(os.path.join(args.frames_dir, f"frame_{n:03d}.png"), dpi=args.dpi)
     print(f"saved {out} ({len(t)} frames, {args.tend / len(t) * args.fps:.2f}x real time at {args.fps} fps)")
 
 

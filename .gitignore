@@ -1,6 +1,6 @@
 .venv
 *.png
 *.pdf
-*.gif
+#*.gif
 __pycache__
 .DS_Store

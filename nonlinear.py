@@ -92,9 +92,6 @@ def main():
             ax.plot(wn[j], wn[k], color=sim.COLORS[0], lw=3, alpha=0.8)
             ax.plot(wl[0][:stop], wl[1][:stop], color=sim.COLORS[1], lw=1.4, ls=(0, (4, 3)))
             ax.plot(*x0, "o", color=INK, ms=3.5)
-            flip = np.flatnonzero(np.diff(np.sign(wn[i])))
-            if lam2 > 0:  # nonlinear turnarounds: w_i = 0, the farthest points from the axis
-                ax.plot(wn[j][flip], wn[k][flip], "x", color=INK, ms=6, mew=1.5, ls="none")
             reach_n = max(reach_n, np.max(np.hypot(wn[j], wn[k])))
             reach_l = max(reach_l, np.max(np.hypot(wl[0], wl[1])))
         print(f"near {names[i]}: largest transverse |w| reached: nonlinear {reach_n:.3f}, "
@@ -109,11 +106,10 @@ def main():
         ax.set_title(f"Near {Om:g}·{names[i]}", fontsize=10, loc="left")
         style(ax)
 
-    axes[0].plot([], [], color=sim.COLORS[0], lw=3, alpha=0.8, label="nonlinear (projected)")
+    axes[0].plot([], [], color=sim.COLORS[0], lw=3, alpha=0.8, label="nonlinear")
     axes[0].plot([], [], color=sim.COLORS[1], lw=1.4, ls=(0, (4, 3)), label="linearized")
     axes[0].legend(loc="upper left", fontsize=8, frameon=False)
     axes[1].plot([], [], "o", color=INK, ms=3.5, ls="none", label="start")
-    axes[1].plot([], [], "x", color=INK, ms=6, mew=1.5, ls="none", label=r"nonlinear turns back ($\omega_2 = 0$)")
     axes[1].legend(loc="upper left", fontsize=8, frameon=False)
     fig.savefig(args.out, dpi=200)
     print("saved", args.out)

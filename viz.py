@@ -193,6 +193,7 @@ def main():
     p.add_argument("--fps", type=int, default=20)
     p.add_argument("--dpi", type=int, default=80)
     p.add_argument("--out", help="GIF path (default: anim_<model>_axis<k>.gif)")
+    p.add_argument("--title", help="GIF title (default: model, spin axis, initial w and torque)")
     p.add_argument("--snapshots", type=float, nargs="+", metavar="T",
                    help="instead of a GIF, save a still filmstrip (PNG + PDF) of the model at these times, s")
     args = p.parse_args()
@@ -250,8 +251,8 @@ def main():
         torque = "torque free"
     names = {0: "minor", 1: "intermediate", 2: "major"}
     k = PLOT_ORDER[args.model].index(i) + 1         # paper label of the spin axis
-    fig.suptitle(f"{args.model.upper()}: spin near {names[i]} axis $e_{k}$, "
-                 rf"$\omega_0 = {args.omega:g}\,e_{k}$ + {args.eps:g}, {torque}", fontsize=11)
+    fig.suptitle(args.title or (f"{args.model.upper()}: spin near {names[i]} axis $e_{k}$, "
+                 rf"$\omega_0 = {args.omega:g}\,e_{k}$ + {args.eps:g}, {torque}"), fontsize=11)
 
     def model_artists(ax, n):
         """Draw the model, L and w at frame n into a 3D axis; return the artists."""

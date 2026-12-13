@@ -25,9 +25,10 @@ $P viz.py --model witharm --axis 2 --omega 5 --eps 0.3 --gains 0.05 0.01 0.03 --
 
 # Animations (linked from the paper)
 if [[ "${1:-}" != "--no-gifs" ]]; then
-  $P viz.py --model witharm --axis 2 --out figures/anim_witharm_axis2.gif
-  $P viz.py --model noarm --axis 1 --eps 0.3 --tend 30 --out figures/anim_noarm_precession.gif
+  $P viz.py --model witharm --axis 2 --title "PBJ with Arm" --out figures/anim_witharm_axis2.gif
+  $P viz.py --model noarm --axis 1 --eps 0.3 --tend 30 --title "PBJ without Arm (Precession)" \
+      --out figures/anim_noarm_precession.gif
   $P viz.py --model witharm --axis 2 --omega 5 --eps 0.3 --gains 0.05 0.01 0.03 --tend 10 \
-      --out figures/anim_witharm_axis2_damped.gif
+      --title "PBJ (Detumbling)" --out figures/anim_witharm_axis2_damped.gif
 fi
 echo "done"

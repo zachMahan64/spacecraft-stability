@@ -1,5 +1,5 @@
 .venv
-*.png
+figures/*.png
 *.pdf
 #*.gif
 __pycache__

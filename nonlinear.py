@@ -26,23 +26,7 @@ import numpy as np
 from scipy.linalg import expm
 
 import sim
-
-INK, GRAY = "#222222", "#b0b0b0"
-
-
-def style(ax):
-    ax.grid(True, color="#e6e6e6", lw=0.6)
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
-
-
-def coefficients(J):
-    J1, J2, J3 = J
-    return np.array([(J2 - J3) / J1, (J3 - J1) / J2, (J1 - J2) / J3])
-
-
-def linear_path(A, x0, t):
-    return np.stack([expm(A * s) @ x0 for s in t], axis=1)
+from sim import GRAY, INK
 
 
 def main():
@@ -56,7 +40,8 @@ def main():
     if not (J[0] < J[1] < J[2]):
         raise SystemExit(f"need three distinct moments, got {J}")
     Om = args.omega
-    coef = coefficients(J)
+    J1, J2, J3 = J
+    coef = np.array([(J2 - J3) / J1, (J3 - J1) / J2, (J1 - J2) / J3])
     lim = 1.3 * abs(Om)
     names = ["minor axis $e_1$ (center)", "intermediate axis $e_2$ (saddle)", "major axis $e_3$ (center)"]
     fig, axes = plt.subplots(1, 3, figsize=(13, 4.8), constrained_layout=True)
@@ -86,7 +71,7 @@ def main():
             w0[i], w0[j], w0[k] = Om, x0[0], x0[1]
             _, wn = sim.simulate(J, w0, T * (3 if lam2 < 0 else 1), n=6000)  # nonlinear period is longer
             t = np.linspace(0, T, 3000)
-            wl = linear_path(A, x0, t)
+            wl = np.stack([expm(A * s) @ x0 for s in t], axis=1)
             out = np.max(np.abs(wl), axis=0) > 1.05 * lim          # clip the linear path at the frame
             stop = np.argmax(out) if out.any() else len(t)
             ax.plot(wn[j], wn[k], color=sim.COLORS[0], lw=3, alpha=0.8)
@@ -104,7 +89,7 @@ def main():
         ax.set_xlabel(rf"$\omega_{j + 1}$ (rad/s)")
         ax.set_ylabel(rf"$\omega_{k + 1}$ (rad/s)")
         ax.set_title(f"Near {Om:g}·{names[i]}", fontsize=10, loc="left")
-        style(ax)
+        sim.style(ax)
 
     axes[0].plot([], [], color=sim.COLORS[0], lw=3, alpha=0.8, label="nonlinear")
     axes[0].plot([], [], color=sim.COLORS[1], lw=1.4, ls=(0, (4, 3)), label="linearized")

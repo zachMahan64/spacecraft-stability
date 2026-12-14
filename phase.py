@@ -5,8 +5,7 @@ in the principal frame (J1 < J2 < J3). Their intersection (the solution paths) g
 e3, to the separatrix through e2, to loops around e1.
 
 Usage
-    python phase.py --out figures/ellipsoids.png        # PBJ with the arm deployed
-    python phase.py --inertia "1 0 0 0 2 0 0 0 3"
+    python phase.py --preset pbj-arm --out figures/ellipsoids.png
 """
 
 import argparse
@@ -18,11 +17,9 @@ from matplotlib.patches import Patch
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 import sim
+from sim import INK
 
 BLUE, ORANGE = sim.COLORS[0], sim.COLORS[1]
-INK = "#222222"
-
-
 ALPHA_SURF = 0.4
 
 
@@ -120,13 +117,11 @@ def ellipsoids(J, Omega, out, elev=32, azim=52):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--preset", choices=sim.PRESETS, default="pbj-arm")
-    p.add_argument("--inertia", help="9 numbers, row-major (overrides --preset)")
     p.add_argument("--omega", type=float, default=1.0, help="spin rate Omega, rad/s")
     p.add_argument("--out", default="ellipsoids.png")
     args = p.parse_args()
 
-    I = np.array(args.inertia.split(), dtype=float).reshape(3, 3) if args.inertia else sim.PRESETS[args.preset]
-    J, _ = sim.principal_frame(I)
+    J, _ = sim.principal_frame(sim.PRESETS[args.preset])
     if not (J[0] < J[1] < J[2]):
         raise SystemExit(f"need three distinct moments for this plot, got {J}")
     print("principal moments J1 < J2 < J3 (kg m^2):", J)
